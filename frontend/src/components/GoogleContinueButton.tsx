@@ -1,5 +1,10 @@
-import { useState } from 'react';
-import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
+import { useEffect, useRef, useState } from 'react';
+import {
+  GoogleLogin,
+  useGoogleLogin,
+  useGoogleOAuth,
+  type CredentialResponse,
+} from '@react-oauth/google';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 
@@ -15,7 +20,29 @@ export function GoogleContinueButton({
   className = '',
 }: GoogleContinueButtonProps) {
   const { loginWithGoogle, isLoading } = useAuthStore();
+  const { scriptLoadedSuccessfully } = useGoogleOAuth();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [buttonWidth, setButtonWidth] = useState<number>(360);
   const [googleError, setGoogleError] = useState<string | null>(null);
+  const [showPopupFallback, setShowPopupFallback] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const measured = Math.floor(el.clientWidth - 8);
+      if (measured > 0) {
+        setButtonWidth(Math.min(Math.max(measured, 220), 400));
+      }
+    };
+
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const handleGoogleSuccess = async (response: CredentialResponse) => {
     setGoogleError(null);
@@ -27,7 +54,7 @@ export function GoogleContinueButton({
     }
 
     try {
-      await loginWithGoogle(response.credential);
+      await loginWithGoogle({ credential: response.credential });
       onSuccess?.();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Google authentication failed.';
@@ -36,22 +63,57 @@ export function GoogleContinueButton({
     }
   };
 
+  const handlePopupLogin = useGoogleLogin({
+    flow: 'implicit',
+    scope: 'openid email profile',
+    onSuccess: async (tokenResponse) => {
+      setGoogleError(null);
+      try {
+        await loginWithGoogle({ accessToken: tokenResponse.access_token });
+        onSuccess?.();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Google authentication failed.';
+        setGoogleError(msg);
+        onError?.(msg);
+      }
+    },
+    onError: (err) => {
+      const msg =
+        err.error_description ||
+        'Google OAuth popup failed. Ensure this domain is added to Authorized JavaScript origins in Google Cloud Console.';
+      setGoogleError(msg);
+      onError?.(msg);
+    },
+    onNonOAuthError: (nonOAuthError) => {
+      const msg =
+        nonOAuthError.type === 'popup_failed_to_open'
+          ? 'Popup was blocked by your browser. Please allow popups and try again.'
+          : 'Google Sign-In popup was closed before completing login.';
+      setGoogleError(msg);
+      onError?.(msg);
+    },
+  });
+
   const handleGoogleError = () => {
+    setShowPopupFallback(true);
     const msg =
-      'Google Sign-In was cancelled or failed. Verify your Google account or authorized origin in Google Cloud.';
+      'Google Sign-In could not complete in embedded mode. Try the OAuth Popup button below or verify your origin in Google Cloud.';
     setGoogleError(msg);
     onError?.(msg);
   };
 
   return (
-    <div className={`space-y-2 ${className}`}>
-      <div className="flex w-full justify-center overflow-hidden rounded-xl border border-[#DADCE0] bg-white p-1 transition hover:shadow-xs">
+    <div className={`space-y-2.5 ${className}`}>
+      <div
+        ref={containerRef}
+        className="flex w-full justify-center overflow-hidden rounded-xl border border-[#DADCE0] bg-white p-1 transition hover:shadow-xs"
+      >
         {isLoading ? (
           <div className="flex h-[40px] w-full items-center justify-center gap-2 text-xs font-semibold text-[#3C4043]">
             <Loader2 className="h-4 w-4 animate-spin text-[#1A73E8]" />
             <span>Signing in with Google...</span>
           </div>
-        ) : (
+        ) : scriptLoadedSuccessfully ? (
           <GoogleLogin
             onSuccess={(res) => void handleGoogleSuccess(res)}
             onError={handleGoogleError}
@@ -59,10 +121,31 @@ export function GoogleContinueButton({
             shape="rectangular"
             size="large"
             theme="outline"
-            width="384"
+            width={String(buttonWidth)}
+            itp_support
           />
+        ) : (
+          <button
+            type="button"
+            onClick={() => handlePopupLogin()}
+            className="flex h-[40px] w-full items-center justify-center gap-2.5 rounded-lg bg-white px-4 text-sm font-semibold text-[#3C4043] transition hover:bg-[#F8FAFD]"
+          >
+            <GoogleLogo className="h-4 w-4" />
+            <span>Continue with Google</span>
+          </button>
         )}
       </div>
+
+      {(showPopupFallback || !scriptLoadedSuccessfully) && !isLoading && (
+        <button
+          type="button"
+          onClick={() => handlePopupLogin()}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#DADCE0] bg-[#F8FAFD] px-4 py-2.5 text-xs font-semibold text-[#1A73E8] transition hover:bg-[#E8F0FE]/60"
+        >
+          <GoogleLogo className="h-4 w-4" />
+          <span>Use Google OAuth Popup (Recommended for Mobile / Strict Browsers)</span>
+        </button>
+      )}
 
       {googleError && (
         <div

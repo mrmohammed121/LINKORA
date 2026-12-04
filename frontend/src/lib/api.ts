@@ -69,7 +69,12 @@ async function fetchWithProxyFallback(
   const primaryUrl = `${API_BASE_URL}${normalizedPath}`;
 
   try {
-    return await fetch(primaryUrl, init);
+    const response = await fetch(primaryUrl, init);
+    if ((response.status === 502 || response.status === 504) && !import.meta.env.DEV) {
+      await new Promise((r) => setTimeout(r, 1500));
+      return await fetch(primaryUrl, init);
+    }
+    return response;
   } catch (primaryErr) {
     // In local Vite dev, retry via same-origin /api proxy (-> http://127.0.0.1:4000)
     // to eliminate IPv6/IPv4 localhost resolution issues on Windows
@@ -81,9 +86,18 @@ async function fetchWithProxyFallback(
       }
     }
 
+    if (!import.meta.env.DEV) {
+      try {
+        await new Promise((r) => setTimeout(r, 1500));
+        return await fetch(primaryUrl, init);
+      } catch {
+        // fall through to descriptive error
+      }
+    }
+
     const detail = primaryErr instanceof Error ? primaryErr.message : 'Network error';
     throw new ApiError(
-      `Unable to reach the LINKORA backend at ${API_BASE_URL} (${detail}). Ensure both servers are running with "npm run dev".`,
+      `Unable to reach the LINKORA backend at ${API_BASE_URL} (${detail}). Wait a few seconds if the server is waking up and try again.`,
       0,
       'NETWORK_ERROR'
     );
@@ -147,10 +161,10 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
-    google: (credential: string) =>
+    google: (payload: string | { credential?: string; accessToken?: string }) =>
       request<{ token: string; user: User }>('/api/auth/google', {
         method: 'POST',
-        body: JSON.stringify({ credential }),
+        body: JSON.stringify(typeof payload === 'string' ? { credential: payload } : payload),
       }),
     me: () => request<{ user: User }>('/api/auth/me'),
     updateMe: (payload: { name?: string; currentPassword?: string; newPassword?: string }) =>

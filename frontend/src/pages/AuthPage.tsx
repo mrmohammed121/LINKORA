@@ -16,6 +16,7 @@ import {
 import { AuthNavbar } from '../components/AuthNavbar';
 import { GoogleContinueButton } from '../components/GoogleContinueButton';
 import { WebsiteGuideAgent } from '../components/WebsiteGuideAgent';
+import { api } from '../lib/api';
 import { useAuthStore } from '../store/useAuthStore';
 
 interface AuthPageProps {
@@ -42,6 +43,10 @@ export function AuthPage({ mode }: AuthPageProps) {
   );
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [showForgotHelp, setShowForgotHelp] = useState(false);
+
+  useEffect(() => {
+    void api.health().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     clearError();

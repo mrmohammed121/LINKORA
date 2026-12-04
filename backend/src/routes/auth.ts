@@ -15,9 +15,62 @@ const USER_PUBLIC_SELECT = {
   createdAt: true,
 } as const;
 
-const googleAuthSchema = z.object({
-  credential: z.string().trim().min(1, 'Google credential token is required'),
-});
+const googleAuthSchema = z
+  .object({
+    credential: z.string().trim().min(1).optional(),
+    accessToken: z.string().trim().min(1).optional(),
+  })
+  .refine((data) => Boolean(data.credential || data.accessToken), {
+    message: 'Google credential or access token is required',
+  });
+
+interface VerifiedGoogleProfile {
+  sub: string;
+  email: string;
+  email_verified?: boolean;
+  name?: string;
+  picture?: string;
+}
+
+async function verifyGoogleAccessToken(
+  accessToken: string,
+  expectedClientId: string
+): Promise<VerifiedGoogleProfile> {
+  const tokenInfoRes = await fetch(
+    `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+  );
+  if (!tokenInfoRes.ok) {
+    throw new Error('Invalid Google access token');
+  }
+  const tokenInfo = (await tokenInfoRes.json()) as {
+    aud?: string;
+    azp?: string;
+    sub?: string;
+    email?: string;
+    email_verified?: string | boolean;
+  };
+  if (tokenInfo.aud !== expectedClientId && tokenInfo.azp !== expectedClientId) {
+    throw new Error('Google token client mismatch');
+  }
+
+  const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!userInfoRes.ok) {
+    throw new Error('Unable to fetch Google user profile');
+  }
+  const profile = (await userInfoRes.json()) as Partial<VerifiedGoogleProfile>;
+  if (!profile.sub || !profile.email) {
+    throw new Error('Google account did not provide an email address');
+  }
+  return {
+    sub: profile.sub,
+    email: profile.email,
+    email_verified: profile.email_verified,
+    name: profile.name,
+    picture: profile.picture,
+  };
+}
 
 const updateProfileSchema = z
   .object({
@@ -170,7 +223,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    const credential = parsed.data.credential;
+    const { credential, accessToken } = parsed.data;
 
     if (!env.GOOGLE_CLIENT_ID) {
       return reply.code(503).send({
@@ -180,14 +233,27 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       });
     }
 
-    let payload;
+    let payload: VerifiedGoogleProfile | undefined;
     try {
-      const client = new OAuth2Client(env.GOOGLE_CLIENT_ID);
-      const ticket = await client.verifyIdToken({
-        idToken: credential,
-        audience: env.GOOGLE_CLIENT_ID,
-      });
-      payload = ticket.getPayload();
+      if (credential) {
+        const client = new OAuth2Client(env.GOOGLE_CLIENT_ID);
+        const ticket = await client.verifyIdToken({
+          idToken: credential,
+          audience: env.GOOGLE_CLIENT_ID,
+        });
+        const ticketPayload = ticket.getPayload();
+        if (ticketPayload?.sub && ticketPayload.email) {
+          payload = {
+            sub: ticketPayload.sub,
+            email: ticketPayload.email,
+            email_verified: ticketPayload.email_verified,
+            name: ticketPayload.name,
+            picture: ticketPayload.picture,
+          };
+        }
+      } else if (accessToken) {
+        payload = await verifyGoogleAccessToken(accessToken, env.GOOGLE_CLIENT_ID);
+      }
     } catch {
       return reply.code(401).send({
         error: 'INVALID_GOOGLE_TOKEN',

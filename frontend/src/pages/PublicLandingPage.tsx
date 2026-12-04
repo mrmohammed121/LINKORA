@@ -190,16 +190,25 @@ export function PublicLandingPage() {
             <span className="text-lg font-extrabold tracking-tight text-white">LINKORA</span>
           </Link>
 
-          <nav className="pointer-events-auto absolute left-1/2 hidden -translate-x-1/2 items-center gap-7 text-sm font-medium text-zinc-300 md:flex">
+          <nav className="pointer-events-auto absolute left-1/2 hidden -translate-x-1/2 items-center gap-6 text-sm font-medium text-zinc-300 md:flex">
             <a href="#top" className="transition hover:text-[#E9FFDB]">
               Home
             </a>
             <a href="#features" className="transition hover:text-[#E9FFDB]">
               Features
             </a>
-            <a href="#about" className="transition hover:text-[#E9FFDB]">
-              About
-            </a>
+            <Link to="/dashboard" className="transition hover:text-[#E9FFDB]">
+              Dashboard
+            </Link>
+            <Link to="/create" className="transition hover:text-[#E9FFDB]">
+              Create Link
+            </Link>
+            <Link to="/qr-codes" className="transition hover:text-[#E9FFDB]">
+              QR Studio
+            </Link>
+            <Link to="/analytics" className="transition hover:text-[#E9FFDB]">
+              Analytics
+            </Link>
           </nav>
 
           <div className="hidden items-center gap-2.5 md:flex">
@@ -248,9 +257,21 @@ export function PublicLandingPage() {
               <a href="#features" onClick={() => setMobileMenuOpen(false)}>
                 Features
               </a>
-              <a href="#about" onClick={() => setMobileMenuOpen(false)}>
-                About
-              </a>
+              <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)}>
+                Dashboard
+              </Link>
+              <Link to="/create" onClick={() => setMobileMenuOpen(false)}>
+                Create Link
+              </Link>
+              <Link to="/qr-codes" onClick={() => setMobileMenuOpen(false)}>
+                QR Studio
+              </Link>
+              <Link to="/analytics" onClick={() => setMobileMenuOpen(false)}>
+                Analytics
+              </Link>
+              <Link to="/links" onClick={() => setMobileMenuOpen(false)}>
+                My Links
+              </Link>
               <div className="grid grid-cols-2 gap-2 pt-2">
                 {token ? (
                   <Link

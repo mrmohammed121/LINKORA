@@ -70,7 +70,7 @@ const extraCorsOrigins = (parsed.data.CORS_ORIGINS ?? '')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
-const corsOrigins = Array.from(
+const corsOrigins: Array<string | RegExp> = Array.from(
   new Set([
     frontendUrl,
     'https://linkora-web-2k8v.onrender.com',
@@ -81,6 +81,11 @@ const corsOrigins = Array.from(
       ? ['http://localhost:5173', 'http://127.0.0.1:5173']
       : []),
   ])
+);
+
+corsOrigins.push(
+  /^https:\/\/linkora(-[a-z0-9-]+)?\.vercel\.app$/,
+  /^https:\/\/linkora(-[a-z0-9-]+)?\.onrender\.com$/
 );
 
 export const env = {

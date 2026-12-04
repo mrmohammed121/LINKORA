@@ -14,7 +14,7 @@ interface AuthState {
   error: string | null;
   claimNotice: string | null;
   login: (email: string, password: string) => Promise<void>;
-  loginWithGoogle: (credential: string) => Promise<void>;
+  loginWithGoogle: (payload: string | { credential?: string; accessToken?: string }) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   updateProfile: (payload: {
     name?: string;
@@ -85,10 +85,10 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      loginWithGoogle: async (credential) => {
+      loginWithGoogle: async (payload) => {
         set({ isLoading: true, error: null });
         try {
-          const data = await api.auth.google(credential);
+          const data = await api.auth.google(payload);
           const notice = await claimPendingGuestLinks(data.token);
           set({
             token: data.token,
